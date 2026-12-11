@@ -1,0 +1,28 @@
+# Paquete nativo para Arch: usa PySide6 y Pillow del sistema.
+pkgname=boot-logo-studio
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Editor gráfico del logo de arranque de la BIOS/UEFI (ThinkPad, HP y más)"
+arch=('any')
+url="https://github.com/AshnageNarnesfugen/BootLogoStudio"
+license=('unknown')
+depends=('python' 'pyside6' 'python-pillow' 'polkit' 'udisks2' 'util-linux')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  local site
+  site=$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+  install -d "$pkgdir$site"
+  cp -r bootlogostudio "$pkgdir$site/"
+  rm -rf "$pkgdir$site/bootlogostudio/__pycache__"
+  python -m compileall -q -d "$site/bootlogostudio" "$pkgdir$site/bootlogostudio"
+  install -d "$pkgdir/usr/bin"
+  printf '#!/bin/sh\nexec python3 -m bootlogostudio "$@"\n' > "$pkgdir/usr/bin/boot-logo-studio"
+  chmod 755 "$pkgdir/usr/bin/boot-logo-studio"
+  install -Dm644 packaging/boot-logo-studio.desktop \
+    "$pkgdir/usr/share/applications/boot-logo-studio.desktop"
+  install -Dm644 bootlogostudio/assets/icon.png \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/boot-logo-studio.png"
+}

@@ -1,0 +1,28 @@
+# .deb y .rpm a partir del bundle de PyInstaller (dist/boot-logo-studio)
+name: boot-logo-studio
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: utils
+priority: optional
+maintainer: AshnageNarnesfugen
+description: |
+  Editor gráfico del logo de arranque de la BIOS/UEFI.
+  Automático en ThinkPad (ISO de BIOS + El Torito) y HP empresarial.
+homepage: https://github.com/AshnageNarnesfugen/BootLogoStudio
+license: Unknown
+contents:
+  - src: dist/boot-logo-studio/
+    dst: /opt/boot-logo-studio
+  - src: /opt/boot-logo-studio/boot-logo-studio
+    dst: /usr/bin/boot-logo-studio
+    type: symlink
+  - src: packaging/boot-logo-studio.desktop
+    dst: /usr/share/applications/boot-logo-studio.desktop
+  - src: bootlogostudio/assets/icon.png
+    dst: /usr/share/icons/hicolor/256x256/apps/boot-logo-studio.png
+overrides:
+  deb:
+    recommends: [pkexec, udisks2]
+  rpm:
+    recommends: [polkit, udisks2]

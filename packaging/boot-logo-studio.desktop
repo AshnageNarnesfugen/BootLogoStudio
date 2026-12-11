@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Boot Logo Studio
+GenericName=Editor del logo de arranque
+Comment=Cambia el logo de arranque de la BIOS/UEFI
+Exec=boot-logo-studio %f
+Icon=boot-logo-studio
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=BIOS;UEFI;logo;boot;arranque;ThinkPad;
+MimeType=image/png;image/jpeg;image/gif;image/bmp;
+StartupWMClass=boot-logo-studio
