@@ -86,6 +86,7 @@ class BootPreview(QWidget):
     una imagen encima."""
     moved = Signal(int, int)
     dropped = Signal(str)
+    open_requested = Signal()
 
     def __init__(self):
         super().__init__()
@@ -103,6 +104,8 @@ class BootPreview(QWidget):
 
     def set_state(self, logo, bg, footer, offset):
         self.logo, self.bg, self.footer, self.offset = logo, QColor(*bg), footer, offset
+        if self._drag is None:
+            self.setCursor(Qt.PointingHandCursor if logo is None else Qt.OpenHandCursor)
         self.update()
 
     def _rect(self) -> QRect:
@@ -127,7 +130,7 @@ class BootPreview(QWidget):
             p.drawImage(QRect(int(x), int(y), max(1, int(w)), max(1, int(h))), self.logo)
         else:
             p.setPen(QColor(150, 150, 150))
-            p.drawText(r, Qt.AlignCenter, tr("Suelta aquí una imagen\no pulsa «Abrir imagen…»"))
+            p.drawText(r, Qt.AlignCenter, tr("Haz clic aquí para abrir una imagen\no suéltala encima"))
         if self.footer:
             f = QFont()
             f.setPixelSize(max(8, int(22 * k)))
@@ -143,6 +146,10 @@ class BootPreview(QWidget):
                    tr("Simulación {w}×{h}", w=self.screen.width(), h=self.screen.height()))
 
     def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton and self.logo is None:
+            # Sin imagen, el recuadro funciona como botón «Abrir imagen…».
+            self.open_requested.emit()
+            return
         if e.button() == Qt.LeftButton and self.logo is not None:
             self._drag = e.position().toPoint()
             self._start = self.offset
@@ -154,9 +161,13 @@ class BootPreview(QWidget):
             d = e.position().toPoint() - self._drag
             self.moved.emit(self._start[0] + int(d.x() / k), self._start[1] + int(d.y() / k))
 
+    def mouseDoubleClickEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.open_requested.emit()
+
     def mouseReleaseEvent(self, _):
         self._drag = None
-        self.setCursor(Qt.OpenHandCursor)
+        self.setCursor(Qt.PointingHandCursor if self.logo is None else Qt.OpenHandCursor)
 
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls():
@@ -288,9 +299,10 @@ class LogoPage(QWidget):
         self.preview = BootPreview()
         self.preview.moved.connect(self._moved)
         self.preview.dropped.connect(self.load)
+        self.preview.open_requested.connect(self.open_dialog)
         left.addWidget(self.preview, 1)
         hint = QLabel(tr("Arrastra el logo para moverlo; «Centrar» lo devuelve al centro. "
-                      "También puedes soltar una imagen encima."))
+                         "Doble clic para cambiar de imagen."))
         hint.setStyleSheet("color:gray")
         left.addWidget(hint)
         lay.addLayout(left, 3)

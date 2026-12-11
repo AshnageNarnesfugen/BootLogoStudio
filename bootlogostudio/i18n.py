@@ -126,12 +126,12 @@ EN = {
     "Logo actual del firmware": "Current firmware logo",
 
     # --- página 2
-    "Suelta aquí una imagen\no pulsa «Abrir imagen…»": "Drop an image here\nor click “Open image…”",
+    "Haz clic aquí para abrir una imagen\no suéltala encima": "Click here to open an image\nor drop one on it",
     "Simulación {w}×{h}": "Preview {w}×{h}",
-    "Arrastra el logo para moverlo; «Centrar» lo devuelve al centro. También puedes soltar "
-    "una imagen encima.":
-        "Drag the logo to move it; “Center” puts it back in the middle. You can also drop "
-        "an image on it.",
+    "Arrastra el logo para moverlo; «Centrar» lo devuelve al centro. Doble clic para cambiar "
+    "de imagen.":
+        "Drag the logo to move it; “Center” puts it back in the middle. Double-click to "
+        "change the image.",
     "Abrir imagen…": "Open image…",
     "Ninguna imagen": "No image",
     "Encuadre": "Framing",

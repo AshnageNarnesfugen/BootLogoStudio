@@ -1,6 +1,6 @@
 # Paquete nativo para Arch: usa PySide6 y Pillow del sistema.
 pkgname=boot-logo-studio
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc="Graphical BIOS/UEFI boot logo editor (ThinkPad, HP and more)"
 arch=('any')
