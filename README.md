@@ -1,63 +1,62 @@
 # Boot Logo Studio
 
-Editor gráfico del logo de arranque de la BIOS/UEFI para Linux y Windows.
-Detecta el equipo y elige el método de su fabricante. También ajusta la
-imagen a los límites del firmware y prepara el USB o aplica el cambio.
+**English** · [Español](README.es.md)
 
-## Descargas
+A graphical editor for the BIOS/UEFI boot logo, for Linux and Windows. It
+detects your computer, picks its manufacturer's method, fits the image to the
+firmware's limits, and then either prepares the USB drive or applies the
+change. The interface is available in English and Spanish, follows the system
+language, and can be switched from the top-right corner.
 
-En **Releases** hay paquetes para cada sistema:
+## Downloads
 
-| Sistema | Archivo |
+**Releases** has packages for each system:
+
+| System | File |
 |---|---|
-| Windows | `BootLogoStudio-x.y.z-Setup.exe` (instalador) o `…-portable.exe` |
+| Windows | `BootLogoStudio-x.y.z-Setup.exe` (installer) or `…-portable.exe` |
 | Arch Linux | `boot-logo-studio-x.y.z-1-any.pkg.tar.zst` → `sudo pacman -U …` |
 | Debian / Ubuntu / Mint | `boot-logo-studio_x.y.z_amd64.deb` → `sudo apt install ./…` |
 | Fedora / openSUSE | `boot-logo-studio-x.y.z-1.x86_64.rpm` → `sudo dnf install ./…` |
-| Cualquier Linux | `BootLogoStudio-x.y.z-x86_64.AppImage` o el `.tar.gz` |
+| Any Linux | `BootLogoStudio-x.y.z-x86_64.AppImage` or the `.tar.gz` |
 
-Para publicar una versión: sube `__version__` en `bootlogostudio/__init__.py`
-y empuja una etiqueta `vX.Y.Z`. El workflow `.github/workflows/build.yml` compila
-todo y crea la release. Cada push a `main` deja los paquetes como artefactos.
+## Manufacturers
 
-Desde el código: `./boot-logo-studio` (Linux) o `BootLogoStudio.bat` (Windows),
-con `pip install -r requirements.txt`. Pruebas: `python -I tests/test_core.py`
-(necesitan dosfstools, mtools y xorriso).
-
-## Fabricantes
-
-| Perfil | Estado | Cómo |
+| Profile | Status | How |
 |---|---|---|
-| Lenovo ThinkPad | Automático | ISO de BIOS → El Torito → `FLASH/LOGO.xxx` → USB → flasher oficial |
-| HP empresarial | Automático (Windows) | HPCMSL `Set-HPFirmwareBootLogo` (JPEG, ≤1024×768, ≤32 751 B) |
-| ASUS placas / NUC / Gigabyte / Lenovo consumo | Guiado | Prepara el archivo, lo guarda en un USB y explica los pasos |
-| Dell, MSI, ASRock, HP consumo | No compatible | No hay vía para usuarios; la app no modifica ROMs |
+| Lenovo ThinkPad | Automatic | BIOS ISO → El Torito → `FLASH/LOGO.xxx` → USB → official flasher |
+| HP business | Automatic (Windows) | HPCMSL `Set-HPFirmwareBootLogo` (JPEG, ≤1024×768, ≤32,751 B) |
+| ASUS boards / NUC / Gigabyte / Lenovo consumer | Guided | Prepares the file, saves it to a USB drive and explains the steps |
+| Dell, MSI, ASRock, HP consumer | Not supported | No end-user method; the app does not modify ROMs |
 
-## ThinkPad (equipo base: T480 20L6)
+## ThinkPad
 
-1. Busca el paquete de BIOS en el catálogo de Lenovo
-   (`download.lenovo.com/catalog/<MTM>_Win11.xml`) y deduce la ISO
-   (`n24uj43w` → `n24ur43w.iso`). Se guarda en `~/.cache/BootLogoStudio`.
-2. Extrae la imagen de arranque El Torito con `eltorito.py`, un geteltorito
-   en Python puro.
-3. Escribe `LOGO.GIF|JPG|BMP` en la carpeta `FLASH` de la partición FAT16 con
-   `fat.py`, un editor FAT12/16/32 en Python puro, sin root ni mtools.
-4. Para el USB hay tres opciones: grabar la imagen entera (pkexec dd y
-   verificación con cmp), copiar los archivos a un USB FAT32 (no borra nada)
-   o guardar el `.img`.
+1. Finds the BIOS package in Lenovo's catalog
+   (`download.lenovo.com/catalog/<MTM>_Win11.xml`) and derives the ISO name
+   (`n24uj43w` → `n24ur43w.iso`).
+2. Extracts the El Torito boot image with `eltorito.py`, a pure-Python
+   geteltorito.
+3. Writes `LOGO.GIF|JPG|BMP` into the `FLASH` folder of the FAT16 partition
+   with `fat.py`, a pure-Python FAT12/16/32 editor that needs no root and no
+   mtools.
+4. USB drive: it can write the whole image (pkexec dd, verified with cmp),
+   copy the files to a FAT32 drive without erasing it, or just save the `.img`.
 
-El flasher de Lenovo pregunta «A custom start up image file was found… Do you
-apply…?» (Y). Para volver al logo de fábrica: crea un USB sin logo y responde N
-a «Keep the custom start up image file?».
+Lenovo's flasher asks “A custom start up image file was found… Do you
+apply…?” (answer Y). To go back to the factory logo, create a USB drive
+without a logo and answer N to “Keep the custom start up image file?”.
 
-Límite fijo del flasher: 60 KB. El README de Lenovo no fija la resolución.
+The flasher's only fixed limit is 60 KB. Lenovo's README sets no resolution.
 
-## Estructura
+## Development
 
-- `bootlogostudio/eltorito.py`: extracción El Torito
-- `bootlogostudio/fat.py`: lectura y escritura FAT (8.3 + nombres largos)
-- `bootlogostudio/imaging.py`: encuadre y codificación dentro de los límites
-- `bootlogostudio/lenovo.py`, `hp.py`: métodos por fabricante
-- `bootlogostudio/usb.py`: listado de USB, copia y grabación (Linux y Windows)
-- `bootlogostudio/vendors.py`: perfiles, límites y pasos
-- `bootlogostudio/gui.py`: interfaz PySide6
+Run from source with `./boot-logo-studio` (Linux) or `BootLogoStudio.bat`
+(Windows), after `pip install -r requirements.txt`. Tests:
+`python -I tests/test_core.py` (they need dosfstools, mtools and xorriso).
+
+To publish a version, bump `__version__` in `bootlogostudio/__init__.py` and
+`pkgver` in `packaging/arch/PKGBUILD`, then push a `vX.Y.Z` tag: the workflow
+in `.github/workflows/build.yml` builds everything and creates the release.
+
+Translations live in `bootlogostudio/i18n.py`. The Spanish text in the code is
+the key, and the tests fail if a string has no English translation.

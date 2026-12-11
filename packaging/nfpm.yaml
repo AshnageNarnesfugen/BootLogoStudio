@@ -7,8 +7,8 @@ section: utils
 priority: optional
 maintainer: AshnageNarnesfugen
 description: |
-  Editor gráfico del logo de arranque de la BIOS/UEFI.
-  Automático en ThinkPad (ISO de BIOS + El Torito) y HP empresarial.
+  Graphical BIOS/UEFI boot logo editor.
+  Automatic on ThinkPad (BIOS ISO + El Torito) and HP business computers.
 homepage: https://github.com/AshnageNarnesfugen/BootLogoStudio
 license: Unknown
 contents:

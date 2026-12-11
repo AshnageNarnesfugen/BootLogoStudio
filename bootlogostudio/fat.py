@@ -9,6 +9,8 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass
 
+from .i18n import tr
+
 ATTR_RO, ATTR_HIDDEN, ATTR_SYS, ATTR_VOL, ATTR_DIR, ATTR_ARCH = 1, 2, 4, 8, 16, 32
 ATTR_LFN = 0x0F
 
@@ -44,10 +46,10 @@ def to_83(name: str) -> bytes:
     name = name.upper()
     base, _, ext = name.rpartition(".") if "." in name else (name, "", "")
     if not base or len(base) > 8 or len(ext) > 3:
-        raise FatError(f"'{name}' no es un nombre 8.3 válido")
+        raise FatError(tr("'{name}' no es un nombre 8.3 válido", name=name))
     ok = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$%'-_@~`!(){}^#&")
     if not set(base + ext) <= ok:
-        raise FatError(f"'{name}' tiene caracteres no válidos en 8.3")
+        raise FatError(tr("'{name}' tiene caracteres no válidos en 8.3", name=name))
     return base.ljust(8).encode() + ext.ljust(3).encode()
 
 
@@ -85,12 +87,12 @@ class FatImage:
     def _parse(self):
         bs = self._pread(0, 512)
         if bs[510:512] != b"\x55\xAA":
-            raise FatError("Sector de arranque FAT inválido")
+            raise FatError(tr("Sector de arranque FAT inválido"))
         (self.bps, self.spc, self.reserved, self.nfats, self.root_entries,
          tot16, _media, fat16) = struct.unpack_from("<HBHBHHBH", bs, 11)
         tot32 = struct.unpack_from("<I", bs, 32)[0]
         if self.bps not in (512, 1024, 2048, 4096) or self.spc == 0:
-            raise FatError("BPB FAT inválido")
+            raise FatError(tr("BPB FAT inválido"))
         self.total = tot16 or tot32
         if fat16:
             self.fat_sectors = fat16
@@ -113,7 +115,7 @@ class FatImage:
         else:
             self.type = 32
         if self.type == 32 and not self.root_cluster:
-            raise FatError("FAT32 sin clúster raíz")
+            raise FatError(tr("FAT32 sin clúster raíz"))
         fat_bytes = self.fat_sectors * self.bps
         self.fat = bytearray(self._pread(self.fat_start, fat_bytes))
         self.eoc = {12: 0xFFF, 16: 0xFFFF, 32: 0x0FFFFFFF}[self.type]
@@ -122,7 +124,7 @@ class FatImage:
         self.f.seek(self.offset + pos)
         data = self.f.read(n)
         if len(data) != n:
-            raise FatError("Imagen truncada")
+            raise FatError(tr("Imagen truncada"))
         return data
 
     def _pwrite(self, pos: int, data: bytes):
@@ -167,7 +169,7 @@ class FatImage:
         out, c = [], start
         while 2 <= c < self.nclusters + 2:
             if c in out:
-                raise FatError("Cadena de clústeres en bucle")
+                raise FatError(tr("Cadena de clústeres en bucle"))
             out.append(c)
             c = self._get(c)
             if self._is_end(c):
@@ -186,7 +188,7 @@ class FatImage:
                 if len(got) == n:
                     break
         if len(got) < n:
-            raise FatError("No queda espacio libre en la imagen FAT")
+            raise FatError(tr("No queda espacio libre en la imagen FAT"))
         for a, b in zip(got, got[1:]):
             self._set(a, b)
         self._set(got[-1], self.eoc)
@@ -249,7 +251,7 @@ class FatImage:
                     cluster = e.cluster
                     break
             else:
-                raise FatError(f"No existe el directorio '{path}' en la imagen")
+                raise FatError(tr("No existe el directorio '{path}' en la imagen", path=path))
         return cluster
 
     def find(self, path: str) -> DirEntry | None:
@@ -262,7 +264,7 @@ class FatImage:
     def read(self, path: str) -> bytes:
         e = self.find(path)
         if e is None or e.is_dir:
-            raise FatError(f"No existe el archivo '{path}'")
+            raise FatError(tr("No existe el archivo '{path}'", path=path))
         data = b"".join(self._pread(self._cpos(c), self.cluster_size)
                         for c in self.chain(e.cluster)) if e.cluster else b""
         return data[:e.size]
@@ -285,7 +287,7 @@ class FatImage:
             if e[0] in (0x00, 0xE5):
                 return off
         if cluster == 0 and self.type != 32:
-            raise FatError("El directorio raíz está lleno")
+            raise FatError(tr("El directorio raíz está lleno"))
         # Extender el directorio con un clúster nuevo, a ceros.
         last = self.chain(cluster or self.root_cluster)[-1]
         new = self._alloc(1)[0]
@@ -321,7 +323,7 @@ def first_partition_offset(path: str) -> int:
     with open(path, "rb") as f:
         s = f.read(512)
     if s[510:512] != b"\x55\xAA":
-        raise FatError("La imagen no tiene sector de arranque válido")
+        raise FatError(tr("La imagen no tiene sector de arranque válido"))
     # Un sector de arranque FAT empieza con un salto (EB xx 90 / E9 xx xx)
     # y tiene un BPB razonable; un MBR no.
     bps = struct.unpack_from("<H", s, 11)[0]
@@ -329,5 +331,5 @@ def first_partition_offset(path: str) -> int:
         return 0
     start = struct.unpack_from("<I", s, 0x1BE + 8)[0]
     if not start:
-        raise FatError("El MBR no tiene una primera partición")
+        raise FatError(tr("El MBR no tiene una primera partición"))
     return start * 512

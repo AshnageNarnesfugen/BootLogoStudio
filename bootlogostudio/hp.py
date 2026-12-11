@@ -5,6 +5,7 @@ import os
 import subprocess
 import tempfile
 
+from .i18n import tr
 from .sysinfo import IS_WINDOWS
 
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -42,7 +43,7 @@ def save_script(path: str, logo_path: str | None, password: str = ""):
 def apply(logo_path: str | None, password: str = "") -> str:
     """Ejecuta el script elevado (UAC) y devuelve "OK" o el error."""
     if not IS_WINDOWS:
-        raise OSError("HPCMSL sólo funciona en Windows")
+        raise OSError(tr("HPCMSL sólo funciona en Windows"))
     log = os.path.join(tempfile.gettempdir(), "bootlogostudio-hp.log")
     ps1 = os.path.join(tempfile.gettempdir(), "bootlogostudio-hp.ps1")
     with open(ps1, "w", encoding="utf-8-sig") as f:
@@ -58,7 +59,7 @@ def apply(logo_path: str | None, password: str = "") -> str:
     except OSError:
         pass
     if not os.path.exists(log):
-        return "Se canceló la autorización de administrador"
+        return tr("Se canceló la autorización de administrador")
     with open(log, encoding="utf-8-sig", errors="replace") as f:
         res = f.read().strip()
     os.remove(log)

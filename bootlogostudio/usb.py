@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass, field
 
+from .i18n import tr
 from .sysinfo import IS_WINDOWS
 
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -107,7 +108,7 @@ def ensure_mounted(vol: Volume) -> str:
                          capture_output=True, text=True)
     m = re.search(r" at (.+?)\.?$", out.stdout.strip())
     if out.returncode or not m:
-        raise OSError(out.stderr.strip() or "No se pudo montar la unidad")
+        raise OSError(out.stderr.strip() or tr("No se pudo montar la unidad"))
     return m.group(1)
 
 
@@ -118,7 +119,7 @@ def copy_tree(src_dir: str, mountpoint: str, progress=None):
     files = [os.path.join(r, f) for r, _, fs in os.walk(src_dir) for f in fs]
     need = sum(os.path.getsize(f) for f in files)
     if shutil.disk_usage(mountpoint).free < need:
-        raise OSError("No hay espacio suficiente en el USB")
+        raise OSError(tr("No hay espacio suficiente en el USB"))
     for i, f in enumerate(files, 1):
         rel = os.path.relpath(f, src_dir)
         dst = os.path.join(mountpoint, rel)
@@ -141,9 +142,9 @@ def write_image(img: str, disk: Disk, progress=None) -> None:
     administrador con pkexec (Linux) o UAC (Windows) y verifica al final."""
     size = os.path.getsize(img)
     if disk.size and size > disk.size:
-        raise OSError("La imagen no cabe en el USB")
+        raise OSError(tr("La imagen no cabe en el USB"))
     if size % 512:
-        raise OSError("La imagen no es múltiplo de 512 bytes")
+        raise OSError(tr("La imagen no es múltiplo de 512 bytes"))
     if IS_WINDOWS:
         return _write_windows(img, disk, size)
     for v in disk.volumes:
@@ -151,7 +152,8 @@ def write_image(img: str, disk: Disk, progress=None) -> None:
             r = subprocess.run(["udisksctl", "unmount", "-b", v.device],
                                capture_output=True, text=True)
             if r.returncode:
-                raise OSError(f"No se pudo desmontar {v.device}: {r.stderr.strip()}")
+                raise OSError(tr("No se pudo desmontar {dev}: {err}", dev=v.device,
+                                 err=r.stderr.strip()))
     script = (
         'set -e; dev="$1"; img="$2"; size="$3"; '
         '[ -b "$dev" ] || { echo "no es un dispositivo de bloques" >&2; exit 2; }; '
@@ -173,18 +175,18 @@ def write_image(img: str, disk: Disk, progress=None) -> None:
             err.append(line)
             m = re.match(r"(\d+) bytes", line)
             if m and progress:
-                progress(int(m.group(1)), size, "Grabando")
+                progress(int(m.group(1)), size, tr("Grabando"))
             elif line == "VERIFICANDO" and progress:
-                progress(size, size, "Verificando")
+                progress(size, size, tr("Verificando"))
         else:
             buf += ch
     if buf.strip():
         err.append(buf.strip())
     rc = p.wait()
     if rc == 126 or rc == 127:
-        raise PermissionError("Se canceló la autorización de administrador")
+        raise PermissionError(tr("Se canceló la autorización de administrador"))
     if rc != 0 or "VERIFICADO" not in err:
-        raise OSError("La grabación falló: " + " | ".join(err[-3:]))
+        raise OSError(tr("La grabación falló: {err}", err=" | ".join(err[-3:])))
 
 
 def _write_windows(img: str, disk: Disk, size: int) -> None:
@@ -218,6 +220,6 @@ try {{
                     f"-ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\"'"],
                    creationflags=NOWIN)
     res = open(log, encoding="utf-8-sig", errors="replace").read().strip() \
-        if os.path.exists(log) else "Se canceló la autorización de administrador"
+        if os.path.exists(log) else tr("Se canceló la autorización de administrador")
     if res != "OK":
-        raise OSError(res)
+        raise OSError(tr(res))

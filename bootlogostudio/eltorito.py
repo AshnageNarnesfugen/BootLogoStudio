@@ -8,6 +8,8 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass
 
+from .i18n import tr
+
 SECTOR = 2048
 VSECTOR = 512
 
@@ -43,18 +45,18 @@ def boot_entry(path: str) -> BootEntry:
         brvd = _read(f, 17)
         if brvd[0] != 0 or brvd[1:6] != b"CD001" or \
                 not brvd[7:30].startswith(b"EL TORITO SPECIFICATION"):
-            raise ElToritoError("La ISO no tiene registro de arranque El Torito")
+            raise ElToritoError(tr("La ISO no tiene registro de arranque El Torito"))
         cat_lba = struct.unpack_from("<I", brvd, 0x47)[0]
         cat = _read(f, cat_lba)
     if cat[0] != 1 or cat[0x1E:0x20] != b"\x55\xAA":
-        raise ElToritoError("Catálogo de arranque inválido")
+        raise ElToritoError(tr("Catálogo de arranque inválido"))
     platform = cat[1]
     words = struct.unpack_from("<16H", cat, 0)
     if sum(words) & 0xFFFF:
-        raise ElToritoError("Checksum del catálogo de arranque incorrecto")
+        raise ElToritoError(tr("Checksum del catálogo de arranque incorrecto"))
     e = cat[0x20:0x40]
     if e[0] != 0x88:
-        raise ElToritoError("La entrada de arranque por defecto no es arrancable")
+        raise ElToritoError(tr("La entrada de arranque por defecto no es arrancable"))
     media = e[1] & 0x0F
     # Entrada: indicador(1) medio(1) segmento(2) tipo de sistema(1) libre(1)
     #          sectores(2) LBA(4)
@@ -73,7 +75,7 @@ def image_size(path: str, entry: BootEntry) -> int:
             f.seek(entry.load_rba * SECTOR)
             mbr = f.read(512)
         if mbr[510:512] != b"\x55\xAA":
-            raise ElToritoError("La imagen de disco duro no tiene MBR válido")
+            raise ElToritoError(tr("La imagen de disco duro no tiene MBR válido"))
         start, nsect = struct.unpack_from("<II", mbr, 0x1BE + 8)
         return (start + nsect) * VSECTOR
     return entry.sector_count * VSECTOR
@@ -88,7 +90,7 @@ def extract(path: str, out: str) -> BootEntry:
         while remaining:
             chunk = f.read(min(remaining, 1 << 20))
             if not chunk:
-                raise ElToritoError("La ISO está truncada")
+                raise ElToritoError(tr("La ISO está truncada"))
             o.write(chunk)
             remaining -= len(chunk)
     return entry

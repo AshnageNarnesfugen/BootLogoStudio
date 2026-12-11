@@ -7,6 +7,9 @@ from dataclasses import dataclass, field
 
 from PIL import Image, ImageOps
 
+from .i18n import tr
+
+# Se traducen al mostrarlos (tr en la interfaz).
 FIT_MODES = {
     "contain": "Ajustar (sin recortar)",
     "cover": "Rellenar (recorta)",
@@ -123,31 +126,31 @@ def candidates(fmts, floor=False):
     que degradan demasiado (mejor reducir el lienzo que usarlas)."""
     seq = []
     if "BMP" in fmts:
-        seq += [("BMP", 24, "BMP 24 bits"), ("BMP", 8, "BMP 8 bits, 256 colores")]
+        seq += [("BMP", 24, tr("BMP 24 bits")), ("BMP", 8, tr("BMP 8 bits, 256 colores"))]
     if "GIF" in fmts:
-        seq += [("GIF", 256, "GIF, 256 colores")]
+        seq += [("GIF", 256, tr("GIF, {c} colores", c=256))]
     if "JPEG" in fmts:
-        seq += [("JPEG", q, f"JPEG calidad {q}") for q in (95, 90, 85, 80)]
+        seq += [("JPEG", q, tr("JPEG calidad {q}", q=q)) for q in (95, 90, 85, 80)]
     if "GIF" in fmts:
-        seq += [("GIF", 128, "GIF, 128 colores")]
+        seq += [("GIF", 128, tr("GIF, {c} colores", c=128))]
     if "JPEG" in fmts:
-        seq += [("JPEG", q, f"JPEG calidad {q}") for q in (75, 70, 65, 60, 55, 50)]
+        seq += [("JPEG", q, tr("JPEG calidad {q}", q=q)) for q in (75, 70, 65, 60, 55, 50)]
     if "GIF" in fmts:
-        seq += [("GIF", c, f"GIF, {c} colores") for c in (64, 32, 16)]
+        seq += [("GIF", c, tr("GIF, {c} colores", c=c)) for c in (64, 32, 16)]
     if floor:
         return seq
     if "JPEG" in fmts:
-        seq += [("JPEG", q, f"JPEG calidad {q}") for q in (45, 40, 35, 30, 25)]
+        seq += [("JPEG", q, tr("JPEG calidad {q}", q=q)) for q in (45, 40, 35, 30, 25)]
     if "GIF" in fmts:
-        seq += [("GIF", c, f"GIF, {c} colores") for c in (8, 4, 2)]
+        seq += [("GIF", c, tr("GIF, {c} colores", c=c)) for c in (8, 4, 2)]
     return seq
 
 
 def encode(img: Image.Image, limits: Limits, fmt: str = "auto",
            floor: bool = False) -> Encoded:
     if img.width > limits.max_w or img.height > limits.max_h:
-        raise EncodeError(f"La imagen mide {img.width}×{img.height}; el máximo "
-                          f"es {limits.max_w}×{limits.max_h}")
+        raise EncodeError(tr("La imagen mide {w}×{h}; el máximo es {mw}×{mh}", w=img.width,
+                             h=img.height, mw=limits.max_w, mh=limits.max_h))
     fmts = limits.formats if fmt == "auto" else [fmt]
     best = None
     for kind, arg, label in candidates(fmts, floor):
@@ -156,10 +159,10 @@ def encode(img: Image.Image, limits: Limits, fmt: str = "auto",
             best = Encoded(data, kind, label, img.width, img.height)
         if len(data) <= limits.max_bytes:
             return Encoded(data, kind, label, img.width, img.height)
-    raise EncodeError(
-        f"Ni con la calidad más baja cabe en {limits.max_bytes // 1024} KB "
-        f"(lo más pequeño: {len(best.data) // 1024} KB con {best.detail}). "
-        "Reduce el tamaño del lienzo o recorta el fondo.")
+    raise EncodeError(tr(
+        "Ni con la calidad más baja cabe en {kb} KB (lo más pequeño: {best} KB con {detail}). "
+        "Reduce el tamaño del lienzo o recorta el fondo.", kb=limits.max_bytes // 1024,
+        best=len(best.data) // 1024, detail=best.detail))
 
 
 def encode_fitting(src: Image.Image, lay: Layout, limits: Limits,
@@ -193,11 +196,11 @@ def verify(data: bytes, limits: Limits) -> str:
     """Comprobación final de lo que se va a escribir."""
     im = Image.open(io.BytesIO(data))
     if im.format not in limits.formats:
-        raise EncodeError(f"Formato {im.format} no admitido")
+        raise EncodeError(tr("Formato {f} no admitido", f=im.format))
     if im.width > limits.max_w or im.height > limits.max_h:
-        raise EncodeError("Resolución por encima del límite")
+        raise EncodeError(tr("Resolución por encima del límite"))
     if len(data) > limits.max_bytes:
-        raise EncodeError("Archivo por encima del tamaño máximo")
+        raise EncodeError(tr("Archivo por encima del tamaño máximo"))
     if im.format == "JPEG" and im.info.get("progressive"):
-        raise EncodeError("JPEG progresivo: el firmware no lo admite")
+        raise EncodeError(tr("JPEG progresivo: el firmware no lo admite"))
     return f"{im.format} {im.width}×{im.height}, {len(data):,} bytes".replace(",", ".")

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from . import eltorito
 from .fat import FatImage, FatError, first_partition_offset
+from .i18n import tr
 
 CATALOG = "https://download.lenovo.com/catalog/{mtm}_{os}.xml"
 MOBILES = "https://download.lenovo.com/pccbbs/mobiles/"
@@ -103,9 +104,9 @@ def find_bios(mtm4: str) -> BiosPackage:
         if best and _exists(best.iso_url):
             return best
         if best:
-            errors.append(f"No se encontró la ISO {best.iso_url}")
-    raise LookupError("No se encontró la ISO de BIOS para el tipo de máquina "
-                      f"{mtm4}. " + "; ".join(errors[-3:]))
+            errors.append(tr("No se encontró la ISO {url}", url=best.iso_url))
+    raise LookupError(tr("No se encontró la ISO de BIOS para el tipo de máquina {mtm}. {err}",
+                         mtm=mtm4, err="; ".join(errors[-3:])))
 
 
 def _vkey(v: str):
@@ -123,7 +124,7 @@ def download(url: str, progress=None, cancel=None) -> str:
         done = 0
         while True:
             if cancel and cancel():
-                raise InterruptedError("Descarga cancelada")
+                raise InterruptedError(tr("Descarga cancelada"))
             chunk = r.read(1 << 16)
             if not chunk:
                 break
@@ -132,7 +133,7 @@ def download(url: str, progress=None, cancel=None) -> str:
             if progress:
                 progress(done, total)
     if total and os.path.getsize(tmp) != total:
-        raise IOError("Descarga incompleta")
+        raise IOError(tr("Descarga incompleta"))
     os.replace(tmp, dest)
     return dest
 
@@ -157,8 +158,8 @@ def inspect_iso(iso: str) -> IsoInfo:
             try:
                 names = [e.name for e in fs.listdir(fs._resolve_dir(FLASH_DIR))]
             except FatError:
-                raise FatError("La ISO no tiene carpeta FLASH: no parece una "
-                               "actualización de BIOS ThinkPad")
+                raise FatError(tr("La ISO no tiene carpeta FLASH: no parece una "
+                               "actualización de BIOS ThinkPad"))
             dirs = [n for n in names if re.fullmatch(r"[A-Z0-9]{3}ET\w+", n)]
             has_logo = False
             for efi in ("EFI/BOOT/BOOTX64.EFI", f"{FLASH_DIR}/SHELLFLASH.EFI"):
@@ -190,11 +191,11 @@ def build_image(iso: str, logo: bytes | None, ext: str | None, out_img: str) -> 
             fs.delete(f"{FLASH_DIR}/{n}")
         if logo is not None:
             if fs.free_bytes() < len(logo) + fs.cluster_size:
-                raise FatError("No cabe el logo en la imagen")
+                raise FatError(tr("No cabe el logo en la imagen"))
             path = f"{FLASH_DIR}/LOGO.{ext.upper()}"
             fs.write(path, logo)
             if fs.read(path) != logo:
-                raise FatError("La verificación del logo escrito falló")
+                raise FatError(tr("La verificación del logo escrito falló"))
     return out_img
 
 

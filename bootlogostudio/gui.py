@@ -20,7 +20,8 @@ from PySide6.QtWidgets import (
     QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSlider, QSpinBox,
     QStackedWidget, QVBoxLayout, QWidget)
 
-from . import __version__, hp, imaging, lenovo, sysinfo, usb
+from . import __version__, hp, i18n, imaging, lenovo, sysinfo, usb
+from .i18n import human, tr
 from .imaging import Layout, Limits
 from .vendors import BY_KEY, PROFILES, STATUS_LABEL
 
@@ -34,11 +35,6 @@ def pil_to_qimage(img: Image.Image) -> QImage:
     img = img.convert("RGBA")
     q = QImage(img.tobytes("raw", "RGBA"), img.width, img.height, QImage.Format_RGBA8888)
     return q.copy()
-
-
-def human(n: int) -> str:
-    return f"{n / 1024:.1f} KB".replace(".", ",") if n < 1 << 20 else \
-        f"{n / (1 << 20):.1f} MB".replace(".", ",")
 
 
 def bios_version(s: str) -> str:
@@ -131,7 +127,7 @@ class BootPreview(QWidget):
             p.drawImage(QRect(int(x), int(y), max(1, int(w)), max(1, int(h))), self.logo)
         else:
             p.setPen(QColor(150, 150, 150))
-            p.drawText(r, Qt.AlignCenter, "Suelta aquí una imagen\no pulsa «Abrir imagen…»")
+            p.drawText(r, Qt.AlignCenter, tr("Suelta aquí una imagen\no pulsa «Abrir imagen…»"))
         if self.footer:
             f = QFont()
             f.setPixelSize(max(8, int(22 * k)))
@@ -144,7 +140,7 @@ class BootPreview(QWidget):
         f.setPixelSize(11)
         p.setFont(f)
         p.drawText(r.adjusted(6, 4, -6, 0), Qt.AlignRight | Qt.AlignTop,
-                   f"Simulación {self.screen.width()}×{self.screen.height()}")
+                   tr("Simulación {w}×{h}", w=self.screen.width(), h=self.screen.height()))
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton and self.logo is not None:
@@ -192,26 +188,26 @@ class MachinePage(QWidget):
         outer.addWidget(sc)
         self.bgrt: Image.Image | None = None
 
-        g, gl = card("Tu equipo")
+        g, gl = card(tr("Tu equipo"))
         form = QFormLayout()
-        rows = [("Fabricante", machine.vendor), ("Modelo", machine.model or machine.product),
-                ("Tipo de máquina", machine.product), ("Placa", machine.board),
+        rows = [(tr("Fabricante"), machine.vendor), (tr("Modelo"), machine.model or machine.product),
+                (tr("Tipo de máquina"), machine.product), (tr("Placa"), machine.board),
                 ("BIOS", f"{machine.bios_vendor} {machine.bios_version}".strip()),
-                ("Fecha de la BIOS", machine.bios_date),
-                ("Modo de arranque", "UEFI" if machine.uefi else "BIOS heredada / desconocido"),
-                ("Secure Boot", machine.secure_boot)]
+                (tr("Fecha de la BIOS"), machine.bios_date),
+                (tr("Modo de arranque"), "UEFI" if machine.uefi else tr("BIOS heredada / desconocido")),
+                ("Secure Boot", tr(machine.secure_boot))]
         for k, v in rows:
             form.addRow(f"{k}:", wrap_label(v or "—"))
         gl.addLayout(form)
         lay.addWidget(g)
 
-        g, gl = card("Tipo de BIOS")
+        g, gl = card(tr("Tipo de BIOS"))
         row = QHBoxLayout()
         self.combo = QComboBox()
         detected = machine.family
         for p in PROFILES:
-            tag = "  ← detectado" if p.key == detected else ""
-            self.combo.addItem(f"{p.name}  [{STATUS_LABEL[p.status]}]{tag}", p.key)
+            tag = "  ← " + tr("detectado") if p.key == detected else ""
+            self.combo.addItem(f"{tr(p.name)}  [{tr(STATUS_LABEL[p.status])}]{tag}", p.key)
         self.combo.setCurrentIndex(self.combo.findData(detected))
         row.addWidget(self.combo, 1)
         self.badge = QLabel()
@@ -223,22 +219,22 @@ class MachinePage(QWidget):
 
         cur = sysinfo.current_firmware_logo()
         if cur:
-            g, gl = card("Logo actual del firmware (tabla ACPI BGRT)")
+            g, gl = card(tr("Logo actual del firmware (tabla ACPI BGRT)"))
             try:
                 im = Image.open(io.BytesIO(cur))
                 lbl = QLabel()
                 pm = QPixmap.fromImage(pil_to_qimage(im))
                 lbl.setPixmap(pm.scaled(360, 160, Qt.KeepAspectRatio, Qt.SmoothTransformation))
                 gl.addWidget(lbl)
-                gl.addWidget(wrap_label(
-                    f"{im.width}×{im.height} píxeles. Es lo que el firmware muestra "
-                    "ahora; tu BIOS admite al menos ese tamaño."))
+                gl.addWidget(wrap_label(tr(
+                    "{w}×{h} píxeles. Es lo que el firmware muestra ahora; tu BIOS "
+                    "admite al menos ese tamaño.", w=im.width, h=im.height)))
                 self.bgrt = im.convert("RGBA")
-                use = QPushButton("Usarlo como punto de partida")
+                use = QPushButton(tr("Usarlo como punto de partida"))
                 use.clicked.connect(lambda: self.use_bgrt.emit(self.bgrt))
                 gl.addWidget(use, 0, Qt.AlignLeft)
             except Exception:
-                gl.addWidget(QLabel("No se pudo leer la imagen BGRT."))
+                gl.addWidget(QLabel(tr("No se pudo leer la imagen BGRT.")))
             lay.addWidget(g)
 
         lay.addStretch(1)
@@ -252,21 +248,22 @@ class MachinePage(QWidget):
     def _changed(self):
         p = self.profile
         c = STATUS_COLOR[p.status]
-        self.badge.setText(STATUS_LABEL[p.status])
+        self.badge.setText(tr(STATUS_LABEL[p.status]))
         self.badge.setStyleSheet(f"background:{c};color:white;border-radius:9px;"
                                  "padding:3px 10px;font-weight:bold")
         lim = p.limits
-        parts = [f"<p>{p.method}</p>",
-                 f"<p><b>Límites:</b> {', '.join(lim.formats)} · hasta "
-                 f"{lim.max_w}×{lim.max_h} px · hasta {human(lim.max_bytes)}"
-                 + (" (ajustables)" if p.editable_limits else "") + "</p>"]
+        upto = tr("hasta")
+        parts = [f"<p>{tr(p.method)}</p>",
+                 f"<p><b>{tr('Límites:')}</b> {', '.join(lim.formats)} · {upto} "
+                 f"{lim.max_w}×{lim.max_h} px · {upto} {human(lim.max_bytes)}"
+                 + (f" ({tr('ajustables')})" if p.editable_limits else "") + "</p>"]
         if p.os_note:
-            parts.append(f"<p><i>{p.os_note}</i></p>")
+            parts.append(f"<p><i>{tr(p.os_note)}</i></p>")
         if p.notes:
-            parts.append("<ul>" + "".join(f"<li>{n}</li>" for n in p.notes) + "</ul>")
+            parts.append("<ul>" + "".join(f"<li>{tr(n)}</li>" for n in p.notes) + "</ul>")
         if p.sources:
-            parts.append("<p>Fuentes: " + " · ".join(
-                f'<a href="{s}">{s}</a>' if s.startswith("http") else s
+            parts.append(f"<p>{tr('Fuentes:')} " + " · ".join(
+                f'<a href="{s}">{s}</a>' if s.startswith("http") else tr(s)
                 for s in p.sources) + "</p>")
         self.info.setText("".join(parts))
         self.profile_changed.emit(p)
@@ -292,8 +289,8 @@ class LogoPage(QWidget):
         self.preview.moved.connect(self._moved)
         self.preview.dropped.connect(self.load)
         left.addWidget(self.preview, 1)
-        hint = QLabel("Arrastra el logo para moverlo; «Centrar» lo devuelve al centro. "
-                      "También puedes soltar una imagen encima.")
+        hint = QLabel(tr("Arrastra el logo para moverlo; «Centrar» lo devuelve al centro. "
+                      "También puedes soltar una imagen encima."))
         hint.setStyleSheet("color:gray")
         left.addWidget(hint)
         lay.addLayout(left, 3)
@@ -309,43 +306,43 @@ class LogoPage(QWidget):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         lay.addWidget(scroll, 2)
 
-        b = QPushButton("Abrir imagen…")
+        b = QPushButton(tr("Abrir imagen…"))
         b.setObjectName("primary")
         b.clicked.connect(self.open_dialog)
         sl.addWidget(b)
-        self.src_label = wrap_label("Ninguna imagen")
+        self.src_label = wrap_label(tr("Ninguna imagen"))
         self.src_label.setStyleSheet("color:gray")
         sl.addWidget(self.src_label)
 
-        g, gl = card("Encuadre")
+        g, gl = card(tr("Encuadre"))
         f = QFormLayout()
         self.fit = QComboBox()
         for k, v in imaging.FIT_MODES.items():
-            self.fit.addItem(v, k)
-        f.addRow("Modo:", self.fit)
+            self.fit.addItem(tr(v), k)
+        f.addRow(tr("Modo:"), self.fit)
         zrow = QHBoxLayout()
         self.zoom = QSlider(Qt.Horizontal, minimum=5, maximum=300, value=100)
         self.zoom_l = QLabel("100 %")
         self.zoom_l.setMinimumWidth(48)
         zrow.addWidget(self.zoom)
         zrow.addWidget(self.zoom_l)
-        f.addRow("Zoom:", zrow)
+        f.addRow(tr("Zoom:"), zrow)
         crow = QHBoxLayout()
         self.bg_btn = QPushButton()
         self.bg_btn.clicked.connect(self.pick_bg)
-        auto_bg = QPushButton("Del borde")
-        auto_bg.setToolTip("Usa el color de la esquina de la imagen como fondo")
+        auto_bg = QPushButton(tr("Del borde"))
+        auto_bg.setToolTip(tr("Usa el color de la esquina de la imagen como fondo"))
         auto_bg.clicked.connect(self.bg_from_image)
         crow.addWidget(self.bg_btn, 1)
         crow.addWidget(auto_bg)
-        f.addRow("Fondo:", crow)
-        center = QPushButton("Centrar")
+        f.addRow(tr("Fondo:"), crow)
+        center = QPushButton(tr("Centrar"))
         center.clicked.connect(self.recenter)
         f.addRow("", center)
         gl.addLayout(f)
         sl.addWidget(g)
 
-        g, gl = card("Archivo resultante")
+        g, gl = card(tr("Archivo resultante"))
         f = QFormLayout()
         srow = QHBoxLayout()
         self.cw = QSpinBox(minimum=16, maximum=8192)
@@ -353,15 +350,15 @@ class LogoPage(QWidget):
         srow.addWidget(self.cw)
         srow.addWidget(QLabel("×"))
         srow.addWidget(self.ch)
-        maxb = QPushButton("Máx.")
+        maxb = QPushButton(tr("Máx."))
         maxb.clicked.connect(self.max_canvas)
         srow.addWidget(maxb)
-        f.addRow("Lienzo:", srow)
+        f.addRow(tr("Lienzo:"), srow)
         self.fmt = QComboBox()
-        f.addRow("Formato:", self.fmt)
-        self.trim = QCheckBox("Recortar los bordes del color de fondo")
-        self.trim.setToolTip("El firmware centra el logo: un borde liso sólo gasta bytes.")
-        self.shrink = QCheckBox("Reducir el lienzo si no cabe")
+        f.addRow(tr("Formato:"), self.fmt)
+        self.trim = QCheckBox(tr("Recortar los bordes del color de fondo"))
+        self.trim.setToolTip(tr("El firmware centra el logo: un borde liso sólo gasta bytes."))
+        self.shrink = QCheckBox(tr("Reducir el lienzo si no cabe"))
         self.shrink.setChecked(True)
         f.addRow(self.trim)
         f.addRow(self.shrink)
@@ -371,12 +368,12 @@ class LogoPage(QWidget):
         gl.addWidget(self.meter)
         self.result = wrap_label()
         gl.addWidget(self.result)
-        save = QPushButton("Guardar logo como…")
+        save = QPushButton(tr("Guardar logo como…"))
         save.clicked.connect(self.save_as)
         gl.addWidget(save)
         sl.addWidget(g)
 
-        self.lim_box, gl = card("Límites del firmware")
+        self.lim_box, gl = card(tr("Límites del firmware"))
         f = QFormLayout()
         self.lw = QSpinBox(minimum=16, maximum=8192)
         self.lh = QSpinBox(minimum=16, maximum=8192)
@@ -384,13 +381,13 @@ class LogoPage(QWidget):
         lrow.addWidget(self.lw)
         lrow.addWidget(QLabel("×"))
         lrow.addWidget(self.lh)
-        f.addRow("Resolución máx.:", lrow)
+        f.addRow(tr("Resolución máx.:"), lrow)
         self.lkb = QSpinBox(minimum=1, maximum=16384, suffix=" KB")
-        f.addRow("Tamaño máx.:", self.lkb)
+        f.addRow(tr("Tamaño máx.:"), self.lkb)
         gl.addLayout(f)
         sl.addWidget(self.lim_box)
 
-        g, gl = card("Simulación")
+        g, gl = card(tr("Simulación"))
         self.scr = QComboBox()
         s = QGuiApplication.primaryScreen()
         native = (int(s.size().width() * s.devicePixelRatio()),
@@ -398,7 +395,8 @@ class LogoPage(QWidget):
         sizes = [native] + [x for x in [(1920, 1080), (1366, 768), (1600, 900), (2560, 1440),
                                         (3840, 2160), (1920, 1200), (2560, 1600)] if x != native]
         for i, (w, h) in enumerate(sizes):
-            self.scr.addItem(f"{w}×{h}" + ("  (esta pantalla)" if i == 0 else ""), (w, h))
+            self.scr.addItem(f"{w}×{h}" + (f"  ({tr('esta pantalla')})" if i == 0 else ""),
+                             (w, h))
         gl.addWidget(self.scr)
         sl.addWidget(g)
         sl.addStretch(1)
@@ -426,11 +424,12 @@ class LogoPage(QWidget):
             w.blockSignals(False)
         self.lim_box.setEnabled(p.editable_limits)
         self.lkb.setEnabled(not p.hard_bytes)
-        self.lkb.setToolTip("Límite fijo del firmware" if p.hard_bytes else "")
-        self.lim_box.setTitle("Límites del firmware" + ("" if p.editable_limits else " (fijos)"))
+        self.lkb.setToolTip(tr("Límite fijo del firmware") if p.hard_bytes else "")
+        self.lim_box.setTitle(tr("Límites del firmware")
+                              + ("" if p.editable_limits else f" ({tr('fijos')})"))
         self.fmt.blockSignals(True)
         self.fmt.clear()
-        self.fmt.addItem("Automático (el mejor que quepa)", "auto")
+        self.fmt.addItem(tr("Automático (el mejor que quepa)"), "auto")
         for f in lim.formats:
             self.fmt.addItem(imaging.EXT[f], f)
         self.fmt.blockSignals(False)
@@ -462,8 +461,9 @@ class LogoPage(QWidget):
     # ------------------------------------------------------------ acciones
     def open_dialog(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Elegir imagen", os.path.expanduser("~"),
-            "Imágenes (*.png *.jpg *.jpeg *.gif *.bmp *.webp *.tif *.tiff *.ico);;Todo (*)")
+            self, tr("Elegir imagen"), os.path.expanduser("~"),
+            tr("Imágenes") + " (*.png *.jpg *.jpeg *.gif *.bmp *.webp *.tif *.tiff *.ico);;"
+            + tr("Todo") + " (*)")
         if path:
             self.load(path)
 
@@ -471,7 +471,7 @@ class LogoPage(QWidget):
         try:
             img = imaging.load(path)
         except Exception as e:
-            QMessageBox.warning(self, APP, f"No se pudo abrir la imagen:\n{e}")
+            QMessageBox.warning(self, APP, tr("No se pudo abrir la imagen:\n{e}", e=e))
             return
         self.load_image(img, os.path.basename(path))
 
@@ -480,12 +480,12 @@ class LogoPage(QWidget):
         self.src_label.setText(f"{name} — {img.width}×{img.height}")
         self.offset = [0, 0]
         if self.fit.currentData() != "original" and img.width <= self.cw.value() \
-                and img.height <= self.ch.value() and name == "Logo actual del firmware":
+                and img.height <= self.ch.value() and name == tr("Logo actual del firmware"):
             self.fit.setCurrentIndex(self.fit.findData("original"))
         self.render()
 
     def pick_bg(self):
-        c = QColorDialog.getColor(QColor(*self.bg), self, "Color de fondo")
+        c = QColorDialog.getColor(QColor(*self.bg), self, tr("Color de fondo"))
         if c.isValid():
             self.bg = (c.red(), c.green(), c.blue())
             self._paint_bg()
@@ -522,7 +522,7 @@ class LogoPage(QWidget):
             self.preview.set_state(None, self.bg, footer, tuple(self.offset))
             self.meter.setRange(0, lim.max_bytes)
             self.meter.setValue(0)
-            self.meter.setFormat(f"0 de {human(lim.max_bytes)}")
+            self.meter.setFormat(tr("{a} de {b}", a="0", b=human(lim.max_bytes)))
             return
         lay = Layout(self.cw.value(), self.ch.value(), self.fit.currentData(),
                      self.zoom.value() / 100, self.bg, *self.offset)
@@ -532,10 +532,11 @@ class LogoPage(QWidget):
             imaging.verify(enc.data, lim)
         except imaging.EncodeError as e:
             self.encoded = None
-            self.result.setText(f"<span style='color:#c0392b'><b>No cabe.</b> {e}</span>")
+            self.result.setText(f"<span style='color:#c0392b'><b>{tr('No cabe.')}</b> "
+                                f"{e}</span>")
             self.meter.setRange(0, 1)
             self.meter.setValue(1)
-            self.meter.setFormat("Demasiado grande")
+            self.meter.setFormat(tr("Demasiado grande"))
             self.meter.setStyleSheet("QProgressBar::chunk{background:#c0392b}")
             self.encoded_changed.emit(None)
             return
@@ -545,22 +546,23 @@ class LogoPage(QWidget):
         self.preview.set_state(pil_to_qimage(shown), self.bg, footer, tuple(self.offset))
         self.meter.setRange(0, lim.max_bytes)
         self.meter.setValue(len(enc.data))
-        self.meter.setFormat(f"{human(len(enc.data))} de {human(lim.max_bytes)}")
+        self.meter.setFormat(tr("{a} de {b}", a=human(len(enc.data)),
+                                b=human(lim.max_bytes)))
         self.meter.setStyleSheet("QProgressBar::chunk{background:#2e9e5b}")
         shrunk = (enc.width, enc.height) != (self.cw.value(), self.ch.value()) \
             and not self.trim.isChecked()
         self.result.setText(
             f"<b>LOGO.{enc.ext}</b> · {enc.detail} · {enc.width}×{enc.height} px"
-            + ("<br><span style='color:#c9891a'>Lienzo reducido para que quepa.</span>"
-               if shrunk else ""))
+            + (f"<br><span style='color:#c9891a'>{tr('Lienzo reducido para que quepa.')}"
+               "</span>" if shrunk else ""))
         self.encoded_changed.emit(enc)
 
     def save_as(self):
         if not self.encoded:
-            QMessageBox.information(self, APP, "Primero prepara un logo que quepa.")
+            QMessageBox.information(self, APP, tr("Primero prepara un logo que quepa."))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Guardar logo", os.path.join(os.path.expanduser("~"), f"LOGO.{self.encoded.ext}"))
+            self, tr("Guardar logo"), os.path.join(os.path.expanduser("~"), f"LOGO.{self.encoded.ext}"))
         if path:
             with open(path, "wb") as f:
                 f.write(self.encoded.data)
@@ -590,8 +592,8 @@ class ApplyPage(QWidget):
         {"lenovo_thinkpad": self._lenovo, "hp_business": self._hp}.get(
             p.key, self._guided if p.status == "guiado" else self._unsupported)(lay)
         if p.steps:
-            g, gl = card("Pasos")
-            gl.addWidget(wrap_label("<ol>" + "".join(f"<li>{s}</li>" for s in p.steps)
+            g, gl = card(tr("Pasos"))
+            gl.addWidget(wrap_label("<ol>" + "".join(f"<li>{tr(s)}</li>" for s in p.steps)
                                     + "</ol>", rich=True))
             lay.addWidget(g)
         lay.addStretch(1)
@@ -619,10 +621,10 @@ class ApplyPage(QWidget):
         try:
             enc = self.logo_page.encoded
             self.logo_lbl.setText(
-                f"Logo listo: <b>LOGO.{enc.ext}</b> · {enc.width}×{enc.height} · "
-                f"{human(len(enc.data))}" if enc else
-                "<span style='color:#c0392b'>Todavía no hay un logo válido "
-                "(paso 2).</span>")
+                tr("Logo listo: {f}", f=f"<b>LOGO.{enc.ext}</b> · {enc.width}×{enc.height} · "
+                   f"{human(len(enc.data))}") if enc else
+                "<span style='color:#c0392b'>"
+                + tr("Todavía no hay un logo válido (paso 2).") + "</span>")
         except RuntimeError:
             pass
 
@@ -671,39 +673,39 @@ class ApplyPage(QWidget):
     def _need_logo(self) -> imaging.Encoded | None:
         enc = self.logo_page.encoded
         if not enc:
-            QMessageBox.information(self, APP, "Primero prepara un logo válido en el paso 2.")
+            QMessageBox.information(self, APP, tr("Primero prepara un logo válido en el paso 2."))
         return enc
 
     # ------------------------------------------------------------- Lenovo
     def _lenovo(self, lay):
-        g, gl = card("1 · Actualización de BIOS de Lenovo")
+        g, gl = card(tr("1 · Actualización de BIOS de Lenovo"))
         row = QHBoxLayout()
-        row.addWidget(QLabel("Tipo de máquina:"))
+        row.addWidget(QLabel(tr("Tipo de máquina:")))
         self.mtm = QLineEdit(self.machine.mtm4 if "lenovo" in self.machine.vendor.lower() else "")
         self.mtm.setMaxLength(4)
         self.mtm.setFixedWidth(70)
-        self.mtm.setToolTip("Los 4 primeros caracteres del tipo de máquina (p. ej. 20L6)")
+        self.mtm.setToolTip(tr("Los 4 primeros caracteres del tipo de máquina (p. ej. 20L6)"))
         row.addWidget(self.mtm)
-        self.find_btn = QPushButton("Buscar y descargar")
+        self.find_btn = QPushButton(tr("Buscar y descargar"))
         self.find_btn.setObjectName("primary")
         self.find_btn.clicked.connect(self.lenovo_find)
         row.addWidget(self.find_btn)
-        local = QPushButton("Usar una ISO que ya tengo…")
+        local = QPushButton(tr("Usar una ISO que ya tengo…"))
         local.clicked.connect(self.lenovo_local)
         row.addWidget(local)
         row.addStretch(1)
         gl.addLayout(row)
-        self.iso_lbl = wrap_label("Aún no hay ISO.", rich=True)
+        self.iso_lbl = wrap_label(tr("Aún no hay ISO."), rich=True)
         gl.addWidget(self.iso_lbl)
         lay.addWidget(g)
 
-        g, gl = card("2 · Crear el USB")
+        g, gl = card(tr("2 · Crear el USB"))
         gl.addWidget(self._logo_summary())
         self.mode = QButtonGroup(self)
-        modes = [("image", "Grabar la imagen completa en el USB (borra el USB; lo más fiable)"),
-                 ("copy", "Copiar los archivos a un USB FAT32 ya formateado (no borra nada; "
-                          "sólo arranque UEFI)"),
-                 ("save", "Sólo guardar la imagen .img (para grabarla con otra herramienta)")]
+        modes = [("image", tr("Grabar la imagen completa en el USB (borra el USB; lo más fiable)")),
+                 ("copy", tr("Copiar los archivos a un USB FAT32 ya formateado (no borra nada; "
+                          "sólo arranque UEFI)")),
+                 ("save", tr("Sólo guardar la imagen .img (para grabarla con otra herramienta)"))]
         for i, (k, t) in enumerate(modes):
             rb = QRadioButton(t)
             rb.setProperty("mode", k)
@@ -715,14 +717,14 @@ class ApplyPage(QWidget):
         self.disks.setMinimumWidth(320)
         drow.addWidget(QLabel("USB:"))
         drow.addWidget(self.disks, 1)
-        ref = QPushButton("Actualizar")
+        ref = QPushButton(tr("Actualizar"))
         ref.clicked.connect(self.refresh_disks)
         drow.addWidget(ref)
         gl.addLayout(drow)
-        self.restore = QCheckBox("USB para volver al logo de Lenovo (sin logo; al flashear "
-                                 "responde N a «Keep the custom start up image?»)")
+        self.restore = QCheckBox(tr("USB para volver al logo de Lenovo (sin logo; al flashear "
+                                 "responde N a «Keep the custom start up image?»)"))
         gl.addWidget(self.restore)
-        self.make_btn = QPushButton("Crear USB")
+        self.make_btn = QPushButton(tr("Crear USB"))
         self.make_btn.setObjectName("primary")
         self.make_btn.clicked.connect(self.lenovo_make)
         gl.addWidget(self.make_btn)
@@ -739,10 +741,10 @@ class ApplyPage(QWidget):
         try:
             disks = usb.list_disks()
         except Exception as e:
-            self.disks.addItem(f"Error al listar: {e}", None)
+            self.disks.addItem(tr("Error al listar: {e}", e=e), None)
             return
         if mode == "save":
-            self.disks.addItem("(no hace falta USB)", None)
+            self.disks.addItem(tr("(no hace falta USB)"), None)
             self.disks.setEnabled(False)
             return
         self.disks.setEnabled(True)
@@ -754,33 +756,36 @@ class ApplyPage(QWidget):
                     if v.fstype.lower() in ("vfat", "fat32", "fat", "fat16"):
                         self.disks.addItem(
                             f"{v.label or v.device} — {v.fstype} — "
-                            f"{v.mountpoint or 'sin montar'} — {d.model}", v)
+                            f"{v.mountpoint or tr('sin montar')} — {d.model}", v)
         if not self.disks.count():
-            self.disks.addItem("No hay ningún USB" + (" FAT32" if mode == "copy" else "")
-                               + " conectado", None)
+            self.disks.addItem(tr("No hay ningún USB FAT32 conectado") if mode == "copy"
+                               else tr("No hay ningún USB conectado"), None)
 
     def lenovo_find(self):
         mtm = self.mtm.text().strip().upper()
         if len(mtm) != 4:
-            QMessageBox.information(self, APP, "Escribe los 4 primeros caracteres del tipo "
-                                    "de máquina (está en la etiqueta de debajo, p. ej. 20L6).")
+            QMessageBox.information(self, APP, tr("Escribe los 4 primeros caracteres del tipo "
+                                    "de máquina (está en la etiqueta de debajo, p. ej. 20L6)."))
             return
 
         def job(progress):
-            progress(0, 0, "Consultando el catálogo de Lenovo…")
+            progress(0, 0, tr("Consultando el catálogo de Lenovo…"))
             pkg = lenovo.find_bios(mtm)
-            progress(0, 0, f"Descargando {pkg.iso_name} (BIOS {pkg.version})…")
+            progress(0, 0, tr("Descargando {iso} (BIOS {v})…", iso=pkg.iso_name,
+                              v=pkg.version))
             path = lenovo.download(pkg.iso_url, lambda a, b: progress(
-                a, b, f"Descargando {pkg.iso_name}: {human(a)} de {human(b)}"))
-            progress(0, 0, "Comprobando la ISO…")
+                a, b, tr("Descargando {iso}: {a} de {b}", iso=pkg.iso_name, a=human(a),
+                         b=human(b))))
+            progress(0, 0, tr("Comprobando la ISO…"))
             return pkg, path, lenovo.inspect_iso(path)
 
         self._run(job, on_done=lambda r: self._iso_ready(r[1], r[2], r[0]),
                   busy=(self.find_btn,))
 
     def lenovo_local(self):
-        path, _ = QFileDialog.getOpenFileName(self, "ISO de BIOS de Lenovo",
-                                              os.path.expanduser("~"), "ISO (*.iso);;Todo (*)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("ISO de BIOS de Lenovo"),
+                                              os.path.expanduser("~"),
+                                              "ISO (*.iso);;" + tr("Todo") + " (*)")
         if path:
             self._run(lambda progress: lenovo.inspect_iso(path),
                       on_done=lambda info: self._iso_ready(path, info, None))
@@ -790,26 +795,28 @@ class ApplyPage(QWidget):
         cur = bios_version(self.machine.bios_version)
         ver = pkg.version if pkg else ""
         bios = ", ".join(info.bios_dirs) or "?"
-        lines = [f"<b>{os.path.basename(path)}</b> — imagen de BIOS {bios}"
-                 + (f" (versión {ver})" if ver else "")]
+        lines = [tr("{iso} — imagen de BIOS {bios}", iso=f"<b>{os.path.basename(path)}</b>",
+                    bios=bios) + (tr(" (versión {v})", v=ver) if ver else "")]
         if cur and ver:
             if ver == cur:
-                lines.append("Es la misma versión que tienes instalada: sólo cambiará el logo.")
+                lines.append(tr("Es la misma versión que tienes instalada: sólo cambiará el logo."))
             else:
-                lines.append(f"Tu BIOS es la {cur}. <b>Al aplicar el logo también se "
-                             f"actualizará a la {ver}.</b>")
+                lines.append(tr("Tu BIOS es la {cur}. <b>Al aplicar el logo también se "
+                                "actualizará a la {ver}.</b>", cur=cur, ver=ver))
         if info.flasher_has_logo:
-            lines.append("<span style='color:#2e9e5b'>✔ El flasher de esta ISO admite el logo "
-                         "personalizado.</span>")
+            lines.append("<span style='color:#2e9e5b'>"
+                         + tr("✔ El flasher de esta ISO admite el logo personalizado.")
+                         + "</span>")
         else:
-            lines.append("<span style='color:#c0392b'>✘ No se encontró soporte de logo en el "
-                         "flasher de esta ISO.</span>")
+            lines.append("<span style='color:#c0392b'>"
+                         + tr("✘ No se encontró soporte de logo en el flasher de esta ISO.")
+                         + "</span>")
         self.iso_lbl.setText("<br>".join(lines))
         self.plabel.setText("")
 
     def lenovo_make(self):
         if not self.iso:
-            QMessageBox.information(self, APP, "Primero busca o elige la ISO de BIOS (punto 1).")
+            QMessageBox.information(self, APP, tr("Primero busca o elige la ISO de BIOS (punto 1)."))
             return
         restore = self.restore.isChecked()
         enc = None if restore else self._need_logo()
@@ -818,19 +825,21 @@ class ApplyPage(QWidget):
         mode = self.mode.checkedButton().property("mode")
         target = self.disks.currentData()
         if mode != "save" and target is None:
-            QMessageBox.information(self, APP, "Conecta un USB y pulsa «Actualizar».")
+            QMessageBox.information(self, APP, tr("Conecta un USB y pulsa «Actualizar»."))
             return
         out = None
         if mode == "save":
             out, _ = QFileDialog.getSaveFileName(
-                self, "Guardar imagen", os.path.join(os.path.expanduser("~"),
-                                                     "thinkpad-logo-usb.img"), "Imagen (*.img)")
+                self, tr("Guardar imagen"), os.path.join(os.path.expanduser("~"),
+                                                     "thinkpad-logo-usb.img"),
+                tr("Imagen") + " (*.img)")
             if not out:
                 return
         if mode == "image":
             r = QMessageBox.warning(
-                self, APP, f"Se BORRARÁ todo el contenido de:\n\n{target.describe()}\n\n"
-                "¿Seguro que quieres continuar?", QMessageBox.Yes | QMessageBox.Cancel,
+                self, APP, tr("Se BORRARÁ todo el contenido de:\n\n{d}\n\n¿Seguro que "
+                              "quieres continuar?", d=target.describe()),
+                QMessageBox.Yes | QMessageBox.Cancel,
                 QMessageBox.Cancel)
             if r != QMessageBox.Yes:
                 return
@@ -840,55 +849,55 @@ class ApplyPage(QWidget):
             work = tempfile.mkdtemp(prefix="bootlogo-")
             try:
                 img = os.path.join(work, "usb.img")
-                progress(0, 0, "Extrayendo la imagen El Torito e insertando el logo…")
+                progress(0, 0, tr("Extrayendo la imagen El Torito e insertando el logo…"))
                 lenovo.build_image(iso, enc.data if enc else None,
                                    enc.ext if enc else None, img)
                 if mode == "save":
                     shutil.copyfile(img, out)
-                    return f"Imagen guardada en {out}"
+                    return tr("Imagen guardada en {p}", p=out)
                 if mode == "image":
                     usb.write_image(img, target, progress)
-                    return "USB grabado y verificado."
+                    return tr("USB grabado y verificado.")
                 mp = usb.ensure_mounted(target)
                 tree = os.path.join(work, "tree")
                 os.makedirs(tree)
                 lenovo.extract_tree(img, tree)
-                usb.copy_tree(tree, mp, lambda i, n, f: progress(i, n, f"Copiando {f}"))
-                return f"Archivos copiados a {mp}."
+                usb.copy_tree(tree, mp, lambda i, n, f: progress(i, n, tr("Copiando {f}", f=f)))
+                return tr("Archivos copiados a {p}.", p=mp)
             finally:
                 shutil.rmtree(work, ignore_errors=True)
 
         def done(msg):
             self.plabel.setText(f"<span style='color:#2e9e5b'><b>{msg}</b></span> "
-                                "Sigue los pasos de abajo para aplicarlo.")
+                                + tr("Sigue los pasos de abajo para aplicarlo."))
             QMessageBox.information(self, APP, msg + (
                 "" if mode == "save" else
-                "\n\nAhora reinicia, pulsa F12 y arranca desde el USB."))
+                "\n\n" + tr("Ahora reinicia, pulsa F12 y arranca desde el USB.")))
 
         self._run(job, on_done=done, busy=(self.make_btn,))
 
     # ----------------------------------------------------------------- HP
     def _hp(self, lay):
-        g, gl = card("Aplicar con HP Client Management Script Library")
+        g, gl = card(tr("Aplicar con HP Client Management Script Library"))
         gl.addWidget(self._logo_summary())
         f = QFormLayout()
         self.hp_pw = QLineEdit()
         self.hp_pw.setEchoMode(QLineEdit.Password)
-        self.hp_pw.setPlaceholderText("Sólo si la BIOS tiene contraseña")
-        f.addRow("Contraseña de la BIOS:", self.hp_pw)
+        self.hp_pw.setPlaceholderText(tr("Sólo si la BIOS tiene contraseña"))
+        f.addRow(tr("Contraseña de la BIOS:"), self.hp_pw)
         gl.addLayout(f)
         row = QHBoxLayout()
-        self.hp_apply = QPushButton("Aplicar en este equipo")
+        self.hp_apply = QPushButton(tr("Aplicar en este equipo"))
         self.hp_apply.setObjectName("primary")
         self.hp_apply.clicked.connect(lambda: self.hp_run(False))
-        clear = QPushButton("Restaurar logo de HP")
+        clear = QPushButton(tr("Restaurar logo de HP"))
         clear.clicked.connect(lambda: self.hp_run(True))
-        export = QPushButton("Guardar logo + script .ps1…")
+        export = QPushButton(tr("Guardar logo + script .ps1…"))
         export.clicked.connect(self.hp_export)
         for b in (self.hp_apply, clear):
             b.setEnabled(sysinfo.IS_WINDOWS)
             if not sysinfo.IS_WINDOWS:
-                b.setToolTip("Sólo en Windows")
+                b.setToolTip(tr("Sólo en Windows"))
         row.addWidget(self.hp_apply)
         row.addWidget(clear)
         row.addWidget(export)
@@ -909,11 +918,11 @@ class ApplyPage(QWidget):
                 path = os.path.join(tempfile.gettempdir(), "bootlogostudio-logo.jpg")
                 with open(path, "wb") as f:
                     f.write(enc.data)
-            progress(0, 0, "Esperando la autorización de administrador…")
+            progress(0, 0, tr("Esperando la autorización de administrador…"))
             res = hp.apply(path, pw)
             if res != "OK":
                 raise OSError(res)
-            return "Hecho. Reinicia para ver el cambio."
+            return tr("Hecho. Reinicia para ver el cambio.")
 
         self._run(job, on_done=lambda m: (self.plabel.setText(m),
                                           QMessageBox.information(self, APP, m)))
@@ -922,7 +931,7 @@ class ApplyPage(QWidget):
         enc = self._need_logo()
         if not enc:
             return
-        d = QFileDialog.getExistingDirectory(self, "Carpeta de destino", os.path.expanduser("~"))
+        d = QFileDialog.getExistingDirectory(self, tr("Carpeta de destino"), os.path.expanduser("~"))
         if not d:
             return
         logo = os.path.join(d, "LOGO.JPG")
@@ -930,27 +939,28 @@ class ApplyPage(QWidget):
             f.write(enc.data)
         hp.save_script(os.path.join(d, "aplicar-logo-hp.ps1"), "LOGO.JPG")
         hp.save_script(os.path.join(d, "restaurar-logo-hp.ps1"), None)
-        QMessageBox.information(self, APP, f"Guardado en {d}.\n\nEn el equipo HP, abre "
-                                "PowerShell como administrador en esa carpeta y ejecuta:\n"
-                                "powershell -ExecutionPolicy Bypass -File aplicar-logo-hp.ps1")
+        QMessageBox.information(self, APP, tr(
+            "Guardado en {d}.\n\nEn el equipo HP, abre PowerShell como administrador en esa "
+            "carpeta y ejecuta:\npowershell -ExecutionPolicy Bypass -File aplicar-logo-hp.ps1",
+            d=d))
 
     # ------------------------------------------------------------- guiado
     def _guided(self, lay):
-        g, gl = card("Preparar el archivo")
+        g, gl = card(tr("Preparar el archivo"))
         gl.addWidget(self._logo_summary())
         drow = QHBoxLayout()
         self.disks = QComboBox()
-        drow.addWidget(QLabel("USB FAT32:"))
+        drow.addWidget(QLabel(tr("USB FAT32:")))
         drow.addWidget(self.disks, 1)
-        ref = QPushButton("Actualizar")
+        ref = QPushButton(tr("Actualizar"))
         ref.clicked.connect(self.refresh_disks)
         drow.addWidget(ref)
         gl.addLayout(drow)
         row = QHBoxLayout()
-        b = QPushButton("Guardar en el USB")
+        b = QPushButton(tr("Guardar en el USB"))
         b.setObjectName("primary")
         b.clicked.connect(self.guided_usb)
-        b2 = QPushButton("Guardar en una carpeta…")
+        b2 = QPushButton(tr("Guardar en una carpeta…"))
         b2.clicked.connect(self.logo_page.save_as)
         row.addWidget(b)
         row.addWidget(b2)
@@ -966,7 +976,7 @@ class ApplyPage(QWidget):
         if not enc:
             return
         if vol is None:
-            QMessageBox.information(self, APP, "Conecta un USB formateado en FAT32.")
+            QMessageBox.information(self, APP, tr("Conecta un USB formateado en FAT32."))
             return
         try:
             mp = usb.ensure_mounted(vol)
@@ -978,27 +988,28 @@ class ApplyPage(QWidget):
         except Exception as e:
             QMessageBox.critical(self, APP, str(e))
             return
-        self.plabel.setText(f"Guardado en {path}")
-        QMessageBox.information(self, APP, f"Guardado en {path}")
+        self.plabel.setText(tr("Guardado en {p}", p=path))
+        QMessageBox.information(self, APP, tr("Guardado en {p}", p=path))
 
     def _unsupported(self, lay):
-        g, gl = card("Sin vía oficial")
+        g, gl = card(tr("Sin vía oficial"))
         gl.addWidget(wrap_label(
-            f"<p>{self.profile.method}</p><p>Boot Logo Studio no reescribe ROMs de BIOS: "
-            "un error ahí puede dejar el equipo sin arrancar y, en placas con firma de "
-            "BIOS, el flasheo de una ROM modificada se rechaza o rompe la cadena de "
-            "confianza.</p><p>Puedes preparar y guardar igualmente el logo en el paso 2.</p>",
-            rich=True))
+            f"<p>{tr(self.profile.method)}</p><p>"
+            + tr("Boot Logo Studio no reescribe ROMs de BIOS: un error ahí puede dejar el "
+                 "equipo sin arrancar y, en placas con firma de BIOS, el flasheo de una ROM "
+                 "modificada se rechaza o rompe la cadena de confianza.")
+            + "</p><p>" + tr("Puedes preparar y guardar igualmente el logo en el paso 2.")
+            + "</p>", rich=True))
         lay.addWidget(g)
 
 
 # ================================================================== ventana
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self, machine: sysinfo.Machine | None = None):
         super().__init__()
         self.setWindowTitle(f"{APP} {__version__}")
         self.resize(1180, 760)
-        self.machine = sysinfo.detect()
+        self.machine = machine or sysinfo.detect()
 
         root = QWidget()
         h = QHBoxLayout(root)
@@ -1007,7 +1018,7 @@ class MainWindow(QMainWindow):
         self.steps = QListWidget()
         self.steps.setObjectName("steps")
         self.steps.setFixedWidth(210)
-        for t in ("1   Equipo y BIOS", "2   Diseñar el logo", "3   Aplicar"):
+        for t in (tr("1   Equipo y BIOS"), tr("2   Diseñar el logo"), tr("3   Aplicar")):
             QListWidgetItem(t, self.steps)
         h.addWidget(self.steps)
 
@@ -1016,7 +1027,16 @@ class MainWindow(QMainWindow):
         head = QLabel(f"<span style='font-size:18pt;font-weight:600'>{APP}</span>"
                       f"<br><span style='color:gray'>{self.machine.vendor} "
                       f"{self.machine.model} · BIOS {self.machine.bios_version}</span>")
-        right.addWidget(head)
+        hrow = QHBoxLayout()
+        hrow.addWidget(head, 1)
+        self.lang = QComboBox()
+        self.lang.setToolTip(tr("Idioma"))
+        for code, name in i18n.LANGS.items():
+            self.lang.addItem(name, code)
+        self.lang.setCurrentIndex(self.lang.findData(i18n.current()))
+        self.lang.currentIndexChanged.connect(self._change_language)
+        hrow.addWidget(self.lang, 0, Qt.AlignTop)
+        right.addLayout(hrow)
         self.stack = QStackedWidget()
         self.logo = LogoPage()
         self.mach = MachinePage(self.machine)
@@ -1025,8 +1045,8 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(w)
         right.addWidget(self.stack, 1)
         nav = QHBoxLayout()
-        self.back = QPushButton("← Atrás")
-        self.next = QPushButton("Siguiente →")
+        self.back = QPushButton(tr("← Atrás"))
+        self.next = QPushButton(tr("Siguiente →"))
         self.next.setObjectName("primary")
         nav.addStretch(1)
         nav.addWidget(self.back)
@@ -1036,7 +1056,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
 
         self.mach.profile_changed.connect(self._profile)
-        self.mach.use_bgrt.connect(lambda im: (self.logo.load_image(im, "Logo actual del firmware"),
+        self.mach.use_bgrt.connect(lambda im: (self.logo.load_image(im, tr("Logo actual del firmware")),
                                                self.steps.setCurrentRow(1)))
         self.logo.encoded_changed.connect(self.apply.refresh_logo)
         self.steps.currentRowChanged.connect(self._go)
@@ -1048,6 +1068,35 @@ class MainWindow(QMainWindow):
     def _profile(self, p):
         self.logo.set_profile(p)
         self.apply.set_profile(p)
+
+    def _change_language(self):
+        """Guarda el idioma y rehace la ventana conservando el trabajo."""
+        i18n.set_language(self.lang.currentData())
+        new = MainWindow(self.machine)
+        new.mach.combo.setCurrentIndex(self.mach.combo.currentIndex())
+        if self.logo.src is not None:
+            lp, np_ = self.logo, new.logo
+            np_.bg = lp.bg
+            np_._paint_bg()
+            for a in ("fit", "fmt", "scr"):
+                getattr(np_, a).setCurrentIndex(getattr(lp, a).currentIndex())
+            for a in ("lw", "lh", "lkb", "cw", "ch", "zoom"):
+                getattr(np_, a).setValue(getattr(lp, a).value())
+            np_.trim.setChecked(lp.trim.isChecked())
+            np_.shrink.setChecked(lp.shrink.isChecked())
+            np_.load_image(lp.src, lp.src_label.text().split(" — ")[0])
+            np_.offset = list(lp.offset)
+            np_.render()
+        if self.apply.iso and hasattr(new.apply, "iso_lbl"):
+            new.apply.iso = self.apply.iso
+            new.apply.iso_lbl.setText(os.path.basename(self.apply.iso))
+        new.steps.setCurrentRow(self.stack.currentIndex())
+        new.setGeometry(self.geometry())
+        new.show()
+        global _window
+        _window = new
+        self.close()
+        self.deleteLater()
 
     def _go(self, i):
         self.stack.setCurrentIndex(i)
@@ -1084,11 +1133,15 @@ def main():
     app.setWindowIcon(QIcon(ICON))
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
-    w = MainWindow()
+    global _window
+    _window = MainWindow()
     if len(sys.argv) > 1 and os.path.isfile(sys.argv[1]):
-        w.logo.load(sys.argv[1])
-    w.show()
+        _window.logo.load(sys.argv[1])
+    _window.show()
     sys.exit(app.exec())
+
+
+_window = None
 
 
 if __name__ == "__main__":
