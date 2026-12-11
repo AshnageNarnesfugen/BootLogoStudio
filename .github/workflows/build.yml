@@ -91,6 +91,10 @@ jobs:
             --paths . --add-data "bootlogostudio/assets:bootlogostudio/assets" \
             $EXCLUDES packaging/launcher.py
           rm -rf dist/boot-logo-studio/_internal/PySide6/Qt/translations
+          # Como en la excludelist de AppImage: fontconfig y freetype deben ser
+          # los del sistema; los de 22.04 no entienden la configuración nueva.
+          rm -f dist/boot-logo-studio/_internal/libfontconfig.so.1 \
+                dist/boot-logo-studio/_internal/libfreetype.so.6
       - name: Prueba de arranque
         run: |
           set +e
